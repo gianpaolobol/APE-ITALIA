@@ -5,6 +5,8 @@
 set -euo pipefail
 OUT="${1:?output directory required}"
 COMPOSE=(docker compose -f "$(dirname "$0")/docker-compose.staging.yml" --env-file "$(dirname "$0")/.env")
+# Fail closed before touching any database or evidence volume.
+"${COMPOSE[@]}" config --format json 2>/dev/null | python3 "$(dirname "$0")/../scripts/verify-staging-isolation.py" >&2
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"
 umask 077
