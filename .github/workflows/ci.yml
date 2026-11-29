@@ -33,6 +33,7 @@ jobs:
       - run: node scripts/check-secrets.mjs
       - run: python3 scripts/check-ios-protection.test.py
       - run: python3 scripts/verify-staging-runtime-config.test.py
+      - run: python3 scripts/verify-staging-isolation.test.py
       - run: node --test scripts/verify-release-ci.test.mjs scripts/verify-staging-config.test.mjs scripts/check-mobile-build-mode.test.mjs scripts/verify-staging-health.test.mjs
       - name: Dependency audit (critical threshold; residual findings require review)
         run: npm audit --omit=dev --audit-level=critical
@@ -86,10 +87,13 @@ jobs:
         run: |
           gen() { node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"; }
           {
+            echo "COMPOSE_PROJECT_NAME=ape-italia-staging"
             echo "POSTGRES_PASSWORD=ci_only_$(openssl rand -hex 8)"
             echo "EVIDENCE_ENCRYPTION_KEY=$(gen)"
             echo "WEB_SESSION_KEY=$(gen)"
           } > deploy/.env
+          set -o pipefail
+          docker compose -f deploy/docker-compose.staging.yml --env-file deploy/.env config --format json 2>/dev/null | python3 scripts/verify-staging-isolation.py
           APE_BUILD_REVISION="$GITHUB_SHA" docker compose -f deploy/docker-compose.staging.yml --env-file deploy/.env up -d --build
           for i in $(seq 1 60); do curl -fs http://127.0.0.1:3001/health >/dev/null && break; sleep 2; done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3001/health)" = 200
